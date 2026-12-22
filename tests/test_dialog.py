@@ -64,10 +64,12 @@ CASES = [
  ('в глаз попала стружка', {'age': 35, 'sex': 'ер'}, ['нет']*10, 'бүгін', 'Травма глаз'),
  ('баламның көзі іріңдеп тұр', {'age': 4, 'sex': 'ер'}, ['жоқ']*10, '1-3 күн', 'Конъюнктивит'),
 ]
+SCR = (D.EMG.SCREEN['kk'], D.EMG.SCREEN['ru'])
 ok = 0
 for i, (q, prof, ans, exp_t, exp_src) in enumerate(CASES, 1):
     it = iter(ans); asked = []
-    out = D.run(q, prof, lambda s: (asked.append(s), next(it, 'жоқ' if D.A.lang(q) == 'kk' else 'нет'))[1])
+    NO = 'жоқ' if D.A.lang(q) == 'kk' else 'нет'
+    out = D.run(q, prof, lambda s: NO if s in SCR else (asked.append(s), next(it, NO))[1])   # жалпы қауіп сұрағына «жоқ»; ол бөлек тексеріледі
     if out.startswith('🚨'): got_t, src = '103', ''
     else:
         m = re.search(r'\*\*(Мерзімі|Срок):\*\* ([^—]+)', out); w = m.group(2).strip() if m else '?'
@@ -131,5 +133,17 @@ _sv = D.A.answer; D.A.answer = _down
 chk('Ollama өшік: карта жұмыс істейді', 'Цистит' in D.run('кіші дәретке барғанда ашып ауырады', {'age': 30, 'sex': 'әйел'}, lambda x: 'жоқ'))
 chk('Ollama өшік: белгісіз шағымда құламайды', '103' in D.run('бірдеңе дұрыс емес', {'age': 30, 'sex': 'әйел'}, lambda x: 'жоқ'))
 D.A.answer = _sv
+# ---- шұғыл жағдай қабаты (emergency.py) және жалпы қауіп сұрағы
+_M = {'age': 40, 'sex': 'ер'}; _first = []
+def _scr(a):
+    def f(x): _first.append(x); return a if x in SCR or x.startswith(('Түсінбедім', 'Не понял')) else 'жоқ' if A.lang(x) == 'kk' else 'нет'
+    return f
+o = D.run('белімнің терісі құрғап жүр', _M, _scr('жоқ')); chk('жалпы қауіп сұрағы бірінші қойылады', _first[0] in SCR)
+chk('қауіп сұрағына «иә» -> 103', D.run('белімнің терісі құрғап жүр', _M, _scr('иә')).startswith('🚨'))
+chk('қауіп сұрағына «білмеймін» -> бүгін', 'бүгін' in D.run('белімнің терісі құрғап жүр', _M, _scr('білмеймін')) and 'сегодня' in D.run('кожа на локте шелушится', _M, _scr('не знаю')))
+for s_, p_ in (('у ребёнка жар и не может наклонить голову', {'age': 6, 'sex': 'ер'}), ('журегим кысып тур, терлеп кеттим', _M), ('балам батарейка жұтып қойды', {'age': 3, 'sex': 'ер'}), ('после таблетки опухли губы и трудно дышать', _M), ('угарный газ, тошнит и голова кружится', _M)):
+    chk('шұғыл қосынды: ' + s_, D.run(s_, p_, lambda x: 'жоқ').startswith('🚨'))
+for s_ in ('в груди нет боли, просто кашель', 'темір ішіп жүрмін, нәжісім қара', 'былтыр есімнен танған едім, қазір жақсымын', 'порезал палец, кровь остановилась', 'күнге күйдім, арқам қызарды'):
+    chk('бекер 103 жоқ: ' + s_, not D.run(s_, _M, lambda x: 'жоқ' if A.lang(x) == 'kk' else 'нет').startswith(('🚨', '⚠')))
 print(f'Қосымша: {sum(X)}/{len(X)}')
 import sys; sys.exit(0 if ok == len(CASES) and all(X) else 1)

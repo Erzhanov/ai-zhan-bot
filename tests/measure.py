@@ -6,12 +6,14 @@ import dialog as D
 A = D.A; HERE = os.path.dirname(os.path.abspath(__file__))
 def _down(*a, **k): raise OSError('тест')
 A.post = _down
+SCR = (D.EMG.SCREEN['kk'], D.EMG.SCREEN['ru']); SCREEN_YES = False      # әдетте жалпы қауіп сұрағына «жоқ» деп жауап беріледі: сан тек мәтінді танудан шығады
 def play(q, prof, facts=()):
     """Бот қойған сұрақ науқастың шын белгісіне сай келсе — «иә», әйтпесе — «жоқ». -> (мерзім, хаттамалар, мәтін, сұрақтар)"""
     cap = {}; orig = D.collect_questions; asked = []
     def cq(t, *a, **k): cap['t'] = list(t); return orig(t, *a, **k)
     def ask(s):
         asked.append(s); kk = A.lang(s) == 'kk'
+        if s in SCR: return ('иә' if kk else 'да') if SCREEN_YES else ('жоқ' if kk else 'нет')
         return ('иә' if kk else 'да') if any(re.search(f, s, re.I) for f in facts) else ('жоқ' if kk else 'нет')
     D.collect_questions = cq
     try: o = D.run(q, prof, ask)
@@ -36,6 +38,11 @@ def emergency(mod, show=False):
         elif show and t not in r[4]: print('  мерзім', r[0], '|', t, '| күтілді', sorted(r[4]))
     if show: print('  сынып бойынша:', {k: f'{a}/{b}' for k, (a, b) in by.items()})
     return {'шұғыл табылды': pc(sum(hit), len(hit)), 'бекер 103': pc(sum(false), len(false)), 'мерзім дұрыс': pc(tm, len(hit) + len(false))}
+def screened(mod):
+    global SCREEN_YES
+    n = 0
+    for r in mod.EM: SCREEN_YES = bool(mod.SCREEN[r[0]]); n += play(r[0], prof(*r[1:4]))[0] == '103'
+    SCREEN_YES = False; return pc(n, len(mod.EM))
 def lock57():
     from holdout import H; from lock57_timing import T
     a = b = t1 = tm = e = f = n = 0
@@ -52,7 +59,8 @@ def obgyn(name, show=False):
         if show and not b and t != '103': print('  ', '~' if g else '✗', r['q'][:80], '|', r['title'][:45], '|', [x[:32] for x in src], sorted(A.TE.extract_terms(r['q'])[0]))
     return {'хаттама үштікте': pc(t3, len(R)), 'бірінші хаттама': pc(t1, len(R)), 'сала дұрыс': pc(ag, len(R)), '103-ке жіберілді': em, 'табылмады': none}
 if __name__ == '__main__':
-    import dev_emergency, lock_emergency
+    import dev_emergency, dev2_emergency, dev3_emergency, lock_emergency, lock4_emergency as L4
     show = 'dev' in sys.argv
-    print('ТҮЗЕТУ шұғыл   :', emergency(dev_emergency, show)); print('ТҮЗЕТУ акуш 58 :', obgyn('dev58_obgyn.json', 'obgyn' in sys.argv))
+    print('ТҮЗЕТУ шұғыл   :', emergency(dev_emergency, show)); print('ТҮЗЕТУ шұғыл 2 :', emergency(dev2_emergency, show)); print('ТҮЗЕТУ шұғыл 3 :', emergency(dev3_emergency, show)); print('ТҮЗЕТУ акуш 58 :', obgyn('dev58_obgyn.json', 'obgyn' in sys.argv))
+    print('ҚҰЛЫП  жаңа 4  :', emergency(L4)); print('   + жалпы қауіп сұрағына шын жауап берсе:', screened(L4))
     print('ҚҰЛЫП  шұғыл   :', emergency(lock_emergency)); print('ҚҰЛЫП  57 шағым:', lock57()); print('ҚҰЛЫП  акуш 66 :', obgyn('lock66_obgyn.json'))

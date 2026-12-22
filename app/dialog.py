@@ -17,7 +17,7 @@ _hk = os.path.join(DATA, 'home_care_kk.json')
 HOME_KK = json.load(open(_hk, encoding='utf-8')) if os.path.exists(_hk) else {}
 _hr = os.path.join(DATA, 'home_care_ru.json')
 HOME_RU = json.load(open(_hr, encoding='utf-8')) if os.path.exists(_hr) else {}
-import exams_vocab as EV, glossary as GL, pregnancy as PR
+import exams_vocab as EV, glossary as GL, pregnancy as PR, emergency as EMG
 _ep = os.path.join(DATA, 'exams.json')
 EXAMS_DB = json.load(open(_ep, encoding='utf-8')) if os.path.exists(_ep) else {}
 EXN = {i: (ru, kk, dru, dkk) for i, _, ru, kk, dru, dkk in EV.EXAMS}
@@ -66,6 +66,7 @@ def direct_103(q, p_, L):
     for cl in A.TE.CLAUSE.split(q.lower()) if A.TE else [q.lower()]:
         if not cl or A.TE.NEG.search(re.sub(r'не приходит|не виж\w*|без сознания', '', cl)): continue
         for r, kk, ru, _ in DIRECT:
+            if 'нәжіс' in kk and 'dark_ok' in EMG.concepts(q): continue      # темір препараты, көмір, қызылша нәжісті қарайтады
             if r.search(cl) and not (kk == 'құрысу' and LEG_CRAMP.search(cl)):
                 return (f"🚨 СРОЧНО: {ru}. Немедленно звоните 103 (скорая помощь) или 112." if L == 'ru' else f"🚨 ШҰҒЫЛ: {kk}. Дереу 103 (жедел жәрдем) немесе 112 нөміріне хабарласыңыз.")
     return None
@@ -79,6 +80,14 @@ def llm_answer(q, prof, L):
     except OSError:
         return ('Сейчас не могу подобрать протокол для этой жалобы. Обратитесь к врачу общей практики; если станет хуже — звоните 103.' if L == 'ru' else
                 'Қазір бұл шағымға хаттама таба алмадым. Жалпы практика дәрігеріне қаралыңыз; жағдайыңыз нашарласа — 103-ке қоңырау шалыңыз.')
+def gp_answer(q, L, known=True, unclear=False):
+    """Сай хаттама жоқ: болжам жасалмайды, жалпы практика дәрігеріне жіберіледі. Мерзімді ереже береді."""
+    if not known and len(q.split()) < 2:                                      # бір түсініксіз сөз: шағым деп санамаймыз
+        return ('Не понял жалобу. Напишите подробнее: что беспокоит, где и сколько дней. Если вам очень плохо — звоните 103.' if L == 'ru' else
+                'Шағымыңызды түсінбедім. Толығырақ жазыңызшы: не мазалайды, қай жеріңіз, неше күн болды. Жағдайыңыз өте нашар болса — 103-ке қоңырау шалыңыз.')
+    w = A.TIMING[L][A.floor_timing(q, 'бүгін' if unclear else '1-3 күн', None, [])]   # қауіпті белгі анықталмаса — бүгін
+    return (f'Для этой жалобы подходящий протокол не найден, поэтому я не буду гадать.\n**Срок:** {w} — обратитесь к врачу общей практики.\nЕсли станет резко хуже, трудно дышать или вы потеряете сознание — звоните 103.' if L == 'ru' else
+            f'Бұл шағымға сай хаттама таба алмадым, сондықтан болжам айтпаймын.\n**Мерзімі:** {w} — жалпы практика дәрігеріне қаралыңыз.\nЖағдайыңыз күрт нашарласа, тыныс алу қиындаса немесе есіңізден тансаңыз — 103-ке қоңырау шалыңыз.')
 def home_care(titles, L, k=4):
     """Хаттаманың дәрісіз ем бөлімінен кеңестер. Қазақшасы — тек қолмен тексерілген аударма, болмаса хаттаманың түпнұсқа мәтіні."""
     items, src, is_orig = [], [], False
@@ -165,8 +174,8 @@ LONG_RE = re.compile(r'біртіндеп|көптен|бұрыннан|жылд
 def reasons_code(qa, titles, ruled_out, live, timing, L, prof, new60=False):
     """«Неге» бөлімі — кодпен, жауаптар мен хаттама атауларынан. Диагноз жоқ, Gemma жоқ."""
     out = []; kk = L == 'kk'
-    no = [x for x in qa if x['rf'] and x['a'] in ('жоқ', 'нет')]
-    if no and len(no) == sum(1 for x in qa if x['rf']):
+    no = [x for x in qa if x['rf'] and x['a'] in ('жоқ', 'нет') and x['it']['src']]
+    if no and len(no) == sum(1 for x in qa if x['rf'] and x['it']['src']):
         signs = ', '.join(x['it']['sign_kk' if kk else 'sign_ru'] for x in no[:4]); src = no[0]['it']['src']
         out.append(f"Қауіпті белгілер жоқ ({signs} — «{src}» хаттамасы бойынша), сондықтан жедел жәрдем қажет емес." if kk else
                    f"Тревожных признаков нет ({signs} — по протоколу «{src}»), поэтому скорая помощь не нужна.")
@@ -213,6 +222,7 @@ def run(q, prof, ask):
     ex_ = GL.explain(q, L)
     if ex_: return ex_
     p_, a_ = A.TE.extract_terms(q) if A.TE else (set(), set())
+    if 'melena' in p_ and 'dark_ok' in EMG.concepts(q): p_ = p_ - {'melena'}   # темір, көмір, қызылша нәжісті қарайтады
     if 'violence' in p_: return PR.violence(L)
     ctx = PR.context(q, prof, p_)
     if not ctx and (prof.get('sex') or '').startswith('әй'):
@@ -222,6 +232,8 @@ def run(q, prof, ask):
         d_ = PR.direct(q, ctx, p_, L)
         if d_: return d_
         p_ = p_ | {ctx}; prof = dict(prof, pregnant=True)
+    e_ = EMG.check(q, prof, L, DM)                                            # шұғыл жағдай ұғымдары мен олардың қосындысы (emergency.py)
+    if e_: return e_
     r0 = route(q, prof, L)
     if r0.get('text'): return r0['text']                                 # қызыл белгі / нәресте
     if not CARDS: return llm_answer(q, prof, L)
@@ -243,7 +255,9 @@ def run(q, prof, ask):
         return ('Такую жалобу у ребёнка нужно показать офтальмологу сегодня. Не трите глаз и не доставайте застрявший предмет сами. Если ребёнок внезапно перестал видеть, глаз ранен или в него попало едкое вещество — звоните 103.\n\n_Отдельного протокола для этой жалобы у детей в базе нет, поэтому это осторожный общий совет._' if L == 'ru' else
                 'Баладағы мұндай шағымды бүгін офтальмологқа көрсету керек. Көзді уқаламаңыз, қадалып тұрған затты өзіңіз алмаңыз. Бала кенет көрмей қалса, көзі жараланса немесе күйдіретін зат тисе — 103-ке қоңырау шалыңыз.\n\n_Базада балалардағы бұл шағымға бөлек хаттама жоқ, сондықтан бұл — сақтыққа негізделген жалпы кеңес._')
     known_top = bool(p_ and titles and titles[0] in DM and wide(p_) & set(DM[titles[0]].get('hallmarks', {})))
-    if not rf and not cl and not known_top: return llm_answer(q, prof, L)      # хаттама анық табылса, сұрақ картасы болмаса да қорытынды беріледі
+    gp = not rf and not cl and not known_top; known_q = bool(p_ or EMG.concepts(q))
+    if gp and not known_q and len(q.split()) < 2: return gp_answer(q, L, False)
+    rf = [EMG.SCREEN] + rf                                                    # жалпы қауіп сұрағы әр шағымда бірінші
     qa = []
     for it in rf + cl:
         qt = it['kk'] if L == 'kk' else it['ru']
@@ -262,7 +276,8 @@ def run(q, prof, ask):
             wtxt = (('\n\n**Жедел жәрдем келгенше (хаттама бойынша):**\n' if L == 'kk' else '\n\n**До приезда скорой (по протоколу):**\n') + '\n'.join('- ' + x for x in w)) if w else ''
             return ((f"🚨 ШҰҒЫЛ: {sign}. Дереу 103 (жедел жәрдем) немесе 112 нөміріне хабарласыңыз." if L == 'kk' else
                      f"🚨 СРОЧНО: {sign}. Немедленно звоните 103 (скорая помощь) или 112.") + wtxt
-                    + (f"\n\nДереккөз (ҚР ДСМ хаттамасы): {it['src']}" if L == 'kk' else f"\n\nИсточник (протокол МЗ РК): {it['src']}"))
+                    + ('' if not it['src'] else f"\n\nДереккөз (ҚР ДСМ хаттамасы): {it['src']}" if L == 'kk' else f"\n\nИсточник (протокол МЗ РК): {it['src']}"))
+    if gp: return gp_answer(q, L, known_q, any(x['rf'] and x['a'] == '?' for x in qa))
     # мерзім: карталар + қауіпсіздік еденi
     # қауіпті белгілерінің бәріне «жоқ» деп жауап берілген хаттамалар мерзімге қатыспайды (бірақ дереккөз ретінде қалады)
     ruled_out = {t for t in titles if t in DM and DM[t]['protocol_id'] in CARDS and CARDS[DM[t]['protocol_id']]['red_flags']
@@ -291,7 +306,7 @@ def run(q, prof, ask):
     if unclear: timing = max(timing, 'бүгін', key=ORDER.get)
     rs, filt = reasons_code(qa, titles, ruled_out, live, timing, L, prof, new60), None
     if unclear:
-        sg = ', '.join(x['it']['sign_kk' if L == 'kk' else 'sign_ru'] for x in unclear)
+        sg = ', '.join(('дем алу, сана, қан кету сияқты белгілер' if L == 'kk' else 'дыхание, сознание, кровотечение и другие') if x['it'].get('screen') else x['it']['sign_kk' if L == 'kk' else 'sign_ru'] for x in unclear)
         rs = [f"- Қауіпті белгі бар-жоғы анықталмады ({sg}), сондықтан бүгін қаралған дұрыс. Бұл белгі бар болса — бірден 103." if L == 'kk' else
               f"- Не удалось уточнить тревожный признак ({sg}), поэтому лучше обратиться сегодня. Если он есть — сразу 103."] + rs
     # 103 белгілері — карталардан

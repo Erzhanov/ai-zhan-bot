@@ -2,6 +2,7 @@
 import json, os, re, sys, time, math, array, csv, glob, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 from paths import DATA, PROTOCOLS
+import emergency as EMG
 try:
     import sys as _sys; _sys.path.insert(0, HERE); import terms_engine as TE   # шаг 3: агент терминов
 except Exception as _e:
@@ -145,13 +146,15 @@ def lang(q): return 'kk' if KZ_LETTERS.search(q) or KZ_WORDS.search(q) else 'ru'
 # ---------- шұғыл белгілер (КОД) ----------
 def _stem(w): w = w.lower(); return w[:max(4, len(w) - 2)] if len(w) > 4 else w
 def red_flag(q):
+    if EMG: q = EMG.affirmed(q)                                              # «в груди нет боли», «былтыр болған» — белгі емес
     toks = re.findall(r'\w+', q.lower())
     for f in RF['flags']:
         for ph in f.get('phrases_ru', []) + f.get('phrases_kz', []):
             ws = re.findall(r'\w+', ph.lower())
             one = len(ws) == 1                                  # «ұстама» толық сәйкес келуі керек: «зәрді ұстай алмаймын» ұстама емес
             if ws and all(any((t.startswith('ұстама') and not t.startswith('ұстамал') if one and w == 'ұстама' else t.startswith(_stem(w))) for t in toks) for w in ws):
-                if re.search(r'груд|кеуде', ph.lower()) and re.search(r'(?i)корм\w* груд|емізіп|емшек|молочн|сосок|груд\w* (?:покрасн|уплотн|налил)', q): continue   # емшек ауыруы — жүрек белгісі емес
+                if re.search(r'груд|кеуде', ph.lower()) and re.search(r'(?i)корм\w* груд|емізіп|емшек|молочн|месячн|етеккір|сосок|груд\w* (?:покрасн|уплотн|налил)', q): continue   # емшек ауыруы — жүрек белгісі емес
+                if re.search(r'груд|кеуде', ph.lower()) and EMG and 'muscle' in EMG.concepts(q): continue                    # бұлшықет, басқанда ауыратын кеуде
                 if re.search(r'құрыс|тырыс|судорог', ph.lower()) and TE and TE.LEG_CTX.search(q.lower()): continue      # балтыр құрысуы — 103 емес
                 return f, ph
     return None
@@ -374,7 +377,7 @@ def answer(q, prof=None, known=None, route_only=False):
                                          ("Жауапты ТЕК ҚАЗАҚ тілінде жаз." if L == 'kk' else "Отвечай ТОЛЬКО на РУССКОМ языке, но строку МЕРЗІМ оставь как есть.")}]})
     raw = r['message']['content']; res['raw'] = raw
     m = re.search(r'МЕРЗІМ:\s*<?\s*(бүгін|1-3 күн|жоспарлы)', raw, re.I)
-    res['timing'] = m.group(1).lower() if m else '1-3 күн'
+    res['timing'] = '1-3 күн'                                                # мерзімді модель емес, ереже шешеді (floor_timing)
     res['timing'] = floor_timing(q, res['timing'], agent, titles)
     if res.get('urgent_protocol'): res['timing'] = 'бүгін'
     body = re.sub(r'(?im)^\s*МЕРЗІМ:.*$', '', raw)

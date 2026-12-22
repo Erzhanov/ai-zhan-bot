@@ -16,7 +16,8 @@ def talk(q, prof, ans):
         for e in call(f"/api/next?id={j['id']}&after={seen}")[1]['events']:
             seen += 1
             if e['type'] != 'ask': return e, asked
-            n += 1; asked.append(e['text']); call('/api/answer', {'id': j['id'], 'n': n, 'a': next(it, 'жоқ' if j['lang'] == 'kk' else 'нет')})
+            n += 1; no = 'жоқ' if j['lang'] == 'kk' else 'нет'; asked.append(e['text']); call('/api/answer', {'id': j['id'], 'n': n, 'a': no if e['text'] in SCR else next(it, no)})
+SCR = (D.EMG.SCREEN['kk'], D.EMG.SCREEN['ru'])
 X = []
 def chk(name, c): X.append(bool(c)); print('✓' if c else '✗', name)
 F, M = {'age': '30', 'sex': 'әйел'}, {'age': '45', 'sex': 'ер'}
@@ -30,6 +31,7 @@ flat = lambda s: re.sub(r'[\s*_🚨⚠]+', '', s)
 for q, prof, ans, kind, level in CASES:
     e, asked = talk(q, prof, ans); it = iter(ans); L = D.A.lang(q); last = ['']
     def ask(s):
+        if s in SCR: return 'жоқ' if L == 'kk' else 'нет'
         if s.startswith(W.REASK) and last[0] in W.UNKNOWN: return last[0]
         last[0] = next(it, 'жоқ' if L == 'kk' else 'нет'); return last[0]
     ref = D.run(q, W.profile(prof), ask); v = e.get('view', {})

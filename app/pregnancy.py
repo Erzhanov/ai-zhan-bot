@@ -39,7 +39,7 @@ def direct(q, ctx, p, L):
         k = 'peyes' if eyes else 'pbleed' if BLOOD.search(q) and SEVERE.search(q + (' қатты' if re.search(r'(?i)көп|много|сгуст|ұйы', q) else '')) else 'psepsis' if 'fever' in p and p & {'chills', 'dyspnea', 'lower_abd_pain', 'abd_pain', 'palpitations'} else None
     elif eyes: k = 'eyes'
     elif 'high_bp' in p and (BP160.search(q) or head): k = 'bp'
-    elif BLOOD.search(q) and not re.search(r'(?i)мұрн|нос|десн|д[её]сн|қызыл иек|анализ|талдау', q): k = 'blood'
+    elif BLOOD.search(q) and not re.search(r'(?i)мұрн|нос|десн|д[её]сн|қызыл иек|анализ|талдау|геморр|тәж', q): k = 'blood'
     elif 'fluid_leak' in p: k = 'water'
     elif 'fetal_move' in p: k = 'move'
     elif p & {'ruq_pain', 'epigastric_pain'}: k = 'ruq'
