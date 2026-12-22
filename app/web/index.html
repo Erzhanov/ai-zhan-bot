@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-ZHAN</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <strong class="name">AI-ZHAN</strong>
+    <button type="button" id="patient" class="patient" hidden></button>
+    <div class="langs" role="group" aria-label="Тіл / Язык">
+      <button type="button" data-lang="kk" lang="kk">Қазақша</button>
+      <button type="button" data-lang="ru" lang="ru">Русский</button>
+    </div>
+  </div>
+</header>
+<main id="main">
+  <p class="trial" data-t="trial"></p>
+  <form id="who" class="who" novalidate>
+    <h1 data-t="whoTitle"></h1>
+    <p class="hint" data-t="whoHint"></p>
+    <div class="field">
+      <label for="age" data-t="age"></label>
+      <input id="age" inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="ageHint ageErr">
+      <span id="ageHint" class="hint" data-t="ageHint"></span>
+      <span id="ageErr" class="err" role="alert"></span>
+    </div>
+    <fieldset class="field">
+      <legend data-t="sex"></legend>
+      <label class="pick"><input type="radio" name="sex" value="әйел"><span data-t="female"></span></label>
+      <label class="pick"><input type="radio" name="sex" value="ер"><span data-t="male"></span></label>
+      <span id="sexErr" class="err" role="alert"></span>
+    </fieldset>
+    <label class="check" id="pregRow" hidden><input type="checkbox" id="preg"><span data-t="pregnant"></span></label>
+    <button class="go" data-t="next"></button>
+  </form>
+  <section id="empty" class="empty" hidden>
+    <h1 data-t="emptyTitle"></h1>
+    <p class="hint" data-t="emptyHint"></p>
+    <ul id="examples" class="examples"></ul>
+  </section>
+  <div id="log"></div>
+</main>
+<form id="say" class="say" hidden>
+  <div class="say-in">
+    <label for="q" class="sr" data-t="sayLabel"></label>
+    <textarea id="q" rows="1" maxlength="1000"></textarea>
+    <button class="go" data-t="send"></button>
+  </div>
+  <p id="state" class="state" role="status"></p>
+</form>
+<script src="app.js"></script>
+</body>
+</html>
